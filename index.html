@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Lab Fisika: Gelombang</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f1c15; 
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden; /* Cegah scroll samping */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h2 { margin-top: 15px; margin-bottom: 5px; font-size: 1.2rem; }
+        
+        /* Container Canvas */
+        #canvas-container {
+            width: 95%;
+            height: 40vh; /* Canvas ambil 40% tinggi layar */
+            border: 2px solid #2ecc71;
+            border-radius: 10px;
+            background: #000;
+            position: relative;
+            box-shadow: 0 0 15px rgba(46, 204, 113, 0.2);
+            margin-bottom: 10px;
+        }
+
+        canvas { width: 100%; height: 100%; display: block; }
+
+        /* Controls Area */
+        .controls {
+            width: 90%;
+            background: #192e25;
+            padding: 15px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        /* Dropdown Style */
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #2ecc71;
+        }
+
+        select {
+            padding: 10px;
+            font-size: 1rem;
+            border-radius: 8px;
+            border: 1px solid #2ecc71;
+            background-color: #0f1c15;
+            color: white;
+            width: 100%;
+            outline: none;
+        }
+
+        /* Slider Style */
+        input[type=range] {
+            width: 100%;
+            height: 6px;
+            background: #444;
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #2ecc71;
+            cursor: pointer;
+            border: 2px solid #fff;
+        }
+
+        .value-display { color: #fff; font-weight: normal; }
+
+        /* Tombol Mulai */
+        #btnStart {
+            padding: 15px;
+            font-size: 16px;
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .status {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #888;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Simulasi Gelombang</h2>
+    
+    <div id="canvas-container">
+        <canvas id="waveCanvas"></canvas>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>Jenis Gelombang:</label>
+            <select id="waveType">
+                <option value="transversal">Transversal (Tali)</option>
+                <option value="longitudinal">Longitudinal (Slinky)</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>Frekuensi (Kerapatan) <span class="value-display" id="valFreq">Normal</span></label>
+            <input type="range" id="sliderFreq" min="1" max="10" value="3">
+        </div>
+
+        <div class="control-group">
+            <label>Tension (Kecepatan) <span class="value-display" id="valTension">Sedang</span></label>
+            <input type="range" id="sliderTension" min="1" max="10" value="5">
+        </div>
+
+        <div class="control-group">
+            <label>Damping (Peredaman) <span class="value-display" id="valDamp">2%</span></label>
+            <input type="range" id="sliderDamp" min="0" max="20" value="2">
+        </div>
+
+        <button id="btnStart" onclick="mulaiAplikasi()">Aktifkan Sensor HP</button>
+    </div>
+
+    <div class="status" id="debugText">Atur variabel di atas & klik tombol hijau</div>
+
+    <script>
+        // --- SETUP CANVAS ---
+        const canvas = document.getElementById('waveCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        // --- VARIABEL FISIKA GLOBAL ---
+        let phase = 0;          
+        let amplitude = 0;      
+        let targetAmplitude = 0;
+        
+        // Nilai awal dari slider
+        let frequency = 0.02; 
+        let speed = 0.15;     
+        let dampingFactor = 0.98;   
+
+        // Resize Canvas
+        function resizeCanvas() {
+            const container = document.getElementById('canvas-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            width = canvas.width;
+            height = canvas.height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- UPDATE UI SLIDER VALUES ---
+        const sFreq = document.getElementById('sliderFreq');
+        const sTension = document.getElementById('sliderTension');
+        const sDamp = document.getElementById('sliderDamp');
+
+        function updatePhysicsParams() {
+            // 1. Frekuensi: Slider 1-10 mapped to 0.01 - 0.1
+            const valF = parseInt(sFreq.value);
+            frequency = valF * 0.01; 
+            document.getElementById('valFreq').innerText = valF + " Hz (Skala)";
+
+            // 2. Tension (Speed): Slider 1-10 mapped to 0.05 - 0.5
+            const valT = parseInt(sTension.value);
+            speed = valT * 0.04;
+            document.getElementById('valTension').innerText = (valT * 10) + "%";
+
+            // 3. Damping: Slider 0-20 mapped to decay multiplier 0.999 - 0.90
+            const valD = parseInt(sDamp.value);
+            // Semakin besar slider, damping semakin kuat (multiplier semakin kecil)
+            dampingFactor = 1 - (valD * 0.005); 
+            document.getElementById('valDamp').innerText = (valD) + "%";
+        }
+
+        // Dengar perubahan slider
+        sFreq.addEventListener('input', updatePhysicsParams);
+        sTension.addEventListener('input', updatePhysicsParams);
+        sDamp.addEventListener('input', updatePhysicsParams);
+        
+        // Jalankan sekali di awal
+        updatePhysicsParams();
+
+
+        // --- LOOP GAMBAR ---
+        function draw() {
+            // Clear screen
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'; 
+            ctx.fillRect(0, 0, width, height);
+
+            // Update Amplitude (Physics)
+            amplitude += (targetAmplitude - amplitude) * 0.1; 
+            targetAmplitude *= dampingFactor; // Amplitude berkurang sesuai slider Damping
+
+            const type = document.getElementById('waveType').value;
+
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#2ecc71'; 
+            ctx.beginPath();
+
+            if (type === 'transversal') {
+                // === TRANSVERSAL ===
+                for (let x = 0; x < width; x++) {
+                    const y = height / 2 + Math.sin(x * frequency + phase) * amplitude;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+            } else {
+                // === LONGITUDINAL ===
+                // Jarak normal antar garis (base spacing) disesuaikan frekuensi
+                // Semakin tinggi frekuensi, semakin rapat jarak normalnya
+                const spacing = 40 * (1 - (frequency * 5)); 
+
+                for (let x = 0; x < width; x += Math.max(5, spacing)) {
+                    // Pergeseran posisi X (Rapat-Renggang)
+                    const shiftX = Math.sin(x * frequency + phase) * (amplitude * 1.5);
+                    const drawX = x + shiftX;
+                    
+                    // Gambar garis vertikal
+                    ctx.moveTo(drawX, height * 0.2); 
+                    ctx.lineTo(drawX, height * 0.8); 
+                }
+                ctx.stroke();
+            }
+
+            // Update fase (Gerakan gelombang ke samping) sesuai Tension
+            phase -= speed;
+
+            requestAnimationFrame(draw);
+        }
+        
+        draw(); 
+
+        // --- SENSOR SETUP ---
+        function mulaiAplikasi() {
+            if (typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission()
+                    .then(permissionState => {
+                        if (permissionState === 'granted') {
+                            window.addEventListener('devicemotion', handleMotion);
+                            document.getElementById('btnStart').style.display = 'none';
+                            document.getElementById('debugText').innerText = "Sensor Aktif! Goyang HP Anda.";
+                        }
+                    })
+                    .catch(console.error);
+            } else {
+                window.addEventListener('devicemotion', handleMotion);
+                document.getElementById('btnStart').style.display = 'none';
+                document.getElementById('debugText').innerText = "Sensor Aktif! Goyang HP Anda.";
+            }
+        }
+
+        function handleMotion(event) {
+            let acc = event.acceleration;
+            if (acc) {
+                let totalForce = Math.abs(acc.x) + Math.abs(acc.y) + Math.abs(acc.z);
+                let strength = totalForce * 15; // Sensitivitas
+
+                if (strength > 2) {
+                    const maxAmp = (document.getElementById('waveType').value === 'transversal') 
+                                    ? height / 2 - 10 
+                                    : 50; 
+                    targetAmplitude = Math.min(strength, maxAmp); 
+                }
+            }
+        }
+    </script>
+</body>
+</html>
